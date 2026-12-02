@@ -975,18 +975,17 @@ const ListDocIds = () => {
                           }}>
                             <CardMedia
                               component="img"
-                              image={doc.publication_poster_url ?
-                                `${doc.publication_poster_url}` :
-                                (doc.avatar || `/assets/images/logo2.png`)}
+                              // No thumbnail: show the DOCiD placeholder, never the owner's profile photo.
+                              image={doc.publication_poster_url || `/assets/images/logo2.png`}
                               alt={doc.title || 'DOCiD Logo'}
                               className="card-media"
                               onError={(e) => { e.currentTarget.src = '/assets/images/logo2.png'; }}
                               sx={{
                                 width: '100%',
                                 height: '100%',
-                                objectFit: (doc.publication_poster_url || doc.avatar) ? 'cover' : 'contain',
+                                objectFit: doc.publication_poster_url ? 'cover' : 'contain',
                                 transition: 'transform 0.3s ease',
-                                p: (doc.publication_poster_url || doc.avatar) ? 0 : 2
+                                p: doc.publication_poster_url ? 0 : 2
                               }}
                             />
                           </Box>

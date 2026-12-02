@@ -1252,7 +1252,7 @@ const DocIDPage =({ initialPublication = null, docId: propDocId = null }) => {
                     ? (docData.publication_poster_url.startsWith('http')
                       ? docData.publication_poster_url
                       : `${process.env.NEXT_PUBLIC_UPLOAD_BASE_URL || ''}/${docData.publication_poster_url}`)
-                    : (docData.avatar || '/assets/images/logo2.png')}
+                    : '/assets/images/logo2.png' /* no thumbnail: placeholder, not the owner's profile photo */}
                   alt="DOCiD"
                   onError={(e) => { e.currentTarget.src = '/assets/images/logo2.png'; }}
                   style={{

@@ -85,6 +85,7 @@ const MyAccountPage = () => {
   const [profileData, setProfileData] = useState(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef(null);
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [publicationToDelete, setPublicationToDelete] = useState(null);
   const [userDrafts, setUserDrafts] = useState([]);
@@ -301,6 +302,25 @@ const MyAccountPage = () => {
   };
 
   const currentAvatarSrc = profileData?.avator || user?.picture || '/default-avatar.png';
+  // Only offer "Remove photo" for a photo the user uploaded, not the built-in default.
+  const hasCustomAvatar = Boolean(profileData?.avator) && !String(profileData.avator).includes('default-avatar');
+
+  const handleRemoveAvatar = async () => {
+    if (!user?.id) return;
+    setConfirmRemoveAvatar(false);
+    try {
+      setUploadingAvatar(true);
+      // The profile update accepts "avator"; an empty value clears the photo.
+      const response = await axios.put(`/api/user-profile/${user.id}`, { avator: '' });
+      applyUpdatedUser(response.data?.user_data || { avator: '' });
+      showToast(t('my_account.photo_removed', 'Profile photo removed'), 'success');
+    } catch (error) {
+      console.error('Error removing avatar:', error);
+      showToast(error.response?.data?.error || error.response?.data?.message || 'Failed to remove profile picture. Please try again.', 'error');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const handleUpdateProfile = async (e) => {
     // Prevent default form submission if event is passed
@@ -1622,26 +1642,63 @@ const MyAccountPage = () => {
                     )}
                   </Box>
                 </Badge>
-                <Button
-                  variant="text"
-                  size="small"
-                  disabled={uploadingAvatar}
-                  onClick={handleAvatarInputClick}
-                  sx={{
-                    mt: 1,
-                    mb: 0.5,
-                    minWidth: 0,
-                    px: 1,
-                    py: 0.25,
-                    fontSize: '0.7rem',
-                    fontWeight: 500,
-                    color: '#1565c0',
-                    textTransform: 'none',
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {t('my_account.change_photo')}
-                </Button>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1, mb: 0.5 }}>
+                  <Button
+                    variant="text"
+                    size="small"
+                    disabled={uploadingAvatar}
+                    onClick={handleAvatarInputClick}
+                    sx={{
+                      minWidth: 0,
+                      px: 1,
+                      py: 0.25,
+                      fontSize: '0.7rem',
+                      fontWeight: 500,
+                      color: '#1565c0',
+                      textTransform: 'none',
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    {t('my_account.change_photo')}
+                  </Button>
+                  {hasCustomAvatar && (
+                    <>
+                      <Typography component="span" sx={{ fontSize: '0.7rem', color: 'text.disabled' }} aria-hidden="true">·</Typography>
+                      <Button
+                        variant="text"
+                        size="small"
+                        disabled={uploadingAvatar}
+                        onClick={() => setConfirmRemoveAvatar(true)}
+                        sx={{
+                          minWidth: 0,
+                          px: 1,
+                          py: 0.25,
+                          fontSize: '0.7rem',
+                          fontWeight: 500,
+                          color: 'error.main',
+                          textTransform: 'none',
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {t('my_account.remove_photo', 'Remove photo')}
+                      </Button>
+                    </>
+                  )}
+                </Box>
+                <Dialog open={confirmRemoveAvatar} onClose={() => setConfirmRemoveAvatar(false)} maxWidth="xs" fullWidth>
+                  <DialogTitle>{t('my_account.remove_photo_title', 'Remove profile photo?')}</DialogTitle>
+                  <DialogContent>
+                    <DialogContentText>
+                      {t('my_account.remove_photo_body', 'Your profile will show the default avatar. You can upload a new photo at any time.')}
+                    </DialogContentText>
+                  </DialogContent>
+                  <DialogActions>
+                    <Button onClick={() => setConfirmRemoveAvatar(false)}>{t('common.cancel', 'Cancel')}</Button>
+                    <Button color="error" variant="contained" onClick={handleRemoveAvatar} autoFocus>
+                      {t('my_account.remove_photo', 'Remove photo')}
+                    </Button>
+                  </DialogActions>
+                </Dialog>
                 <Typography variant="h6" fontWeight={600}>
                   {profileData?.full_name || user?.name }
                 </Typography>
