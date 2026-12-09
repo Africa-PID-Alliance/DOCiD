@@ -392,28 +392,91 @@ def store_in_cordra(data: Dict[str, Any], source_type: str, source_id: str) -> D
 # API Discovery & Health
 # ==============================================================================
 
+_HEALTH_KEY_CHECK_TTL_SECONDS = 60
+# (api_key, checked_at_monotonic, key_status, detail)
+_HEALTH_KEY_CHECK_CACHE: Dict[str, Any] = {}
+
+_KEY_STATUS_MESSAGES = {
+    "valid": "Local Contexts Hub accepted the API key",
+    "missing": "LC_API_KEY is not configured",
+    "invalid": "Local Contexts Hub rejected the API key",
+    "hub_error": "Local Contexts Hub returned an unexpected status",
+    "unreachable": "Could not reach the Local Contexts Hub",
+}
+
+
+def _check_lc_api_key(api_key: str) -> Tuple[str, Optional[str]]:
+    """
+    Make one authenticated call to the Hub to see whether ``api_key`` works.
+
+    Returns ``(key_status, detail)`` where key_status is one of
+    valid / invalid / hub_error / unreachable. Results are cached per key for
+    ``_HEALTH_KEY_CHECK_TTL_SECONDS`` so the public health endpoint cannot be
+    used to burn Hub quota.
+    """
+    import time
+    cached = _HEALTH_KEY_CHECK_CACHE.get("last")
+    if (cached and cached[0] == api_key
+            and time.monotonic() - cached[1] < _HEALTH_KEY_CHECK_TTL_SECONDS):
+        return cached[2], cached[3]
+
+    try:
+        resp = requests.get(
+            f"{LOCAL_CONTEXTS_API_BASE_URL}/projects/",
+            headers={"x-api-key": api_key, "Accept": "application/json"},
+            timeout=5,
+        )
+    except requests.RequestException as e:
+        logger.warning(f"LC health key check could not reach Hub: {e}")
+        key_status, detail = "unreachable", type(e).__name__
+    else:
+        if resp.status_code == 200:
+            key_status, detail = "valid", None
+        elif resp.status_code in (401, 403):
+            key_status, detail = "invalid", f"Hub returned {resp.status_code}"
+        else:
+            key_status, detail = "hub_error", f"Hub returned {resp.status_code}"
+        if key_status != "valid":
+            logger.warning(f"LC health key check: {detail}: {resp.text[:200]}")
+
+    _HEALTH_KEY_CHECK_CACHE["last"] = (api_key, time.monotonic(), key_status, detail)
+    return key_status, detail
+
+
 @localcontexts_bp.route('/health', methods=['GET'])
 def health_check():
     """
-    Health check and API status
+    Health check and API status, including a live check of LC_API_KEY
     ---
     tags:
       - LocalContexts
     responses:
       200:
-        description: Health check successful with API configuration status
+        description: The Hub accepted the configured API key
+      503:
+        description: The API key is missing or rejected, or the Hub is unreachable
     """
     api_key = current_app.config.get("LC_API_KEY", "")
     is_configured = bool(api_key and api_key != "xxx")
 
-    return jsonify({
-        "status": "ok",
-        "message": "Local Contexts API v2 integration is running",
+    if is_configured:
+        key_status, detail = _check_lc_api_key(api_key)
+    else:
+        key_status, detail = "missing", None
+
+    healthy = key_status == "valid"
+    body = {
+        "status": "ok" if healthy else "degraded",
+        "message": _KEY_STATUS_MESSAGES[key_status],
         "api_version": "v2",
         "base_url": LOCAL_CONTEXTS_API_BASE_URL,
         "api_key_configured": is_configured,
+        "api_key_status": key_status,
         "environment": "sandbox" if "sandbox" in LOCAL_CONTEXTS_API_BASE_URL else "production"
-    })
+    }
+    if detail:
+        body["detail"] = detail
+    return jsonify(body), 200 if healthy else 503
 
 
 @localcontexts_bp.route('/api-info', methods=['GET'])
