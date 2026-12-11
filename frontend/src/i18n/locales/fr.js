@@ -436,7 +436,7 @@ const translations = {
     "raid_url": "URL RAID",
     "find_project": "Trouver Projet",
     "searching": "Recherche en cours...",
-    "get_raid_id": "OBTENIR ID RAID",
+    "get_raid_id": "Comment obtenir un RAiD",
     "project_title": "Titre du Projet",
     "project_description": "Description du Projet",
     "title": "Titre",

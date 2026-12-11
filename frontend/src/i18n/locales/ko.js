@@ -437,7 +437,7 @@ const translations = {
     "raid_url": "RAID URL",
     "find_project": "프로젝트 찾기",
     "searching": "검색 중...",
-    "get_raid_id": "RAID ID 가져오기",
+    "get_raid_id": "RAiD 받는 방법",
     "project_title": "프로젝트 제목",
     "project_description": "프로젝트 설명",
     "title": "제목",

@@ -2723,7 +2723,7 @@ const DocIDPage =({ initialPublication = null, docId: propDocId = null }) => {
                               />
                             </Grid>
 
-                            <Grid item xs={12} sm={6}>
+                            <Grid item xs={12}>
                               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                                 {t('docid_page.modal.identifier_field')}
                               </Typography>
@@ -2747,20 +2747,6 @@ const DocIDPage =({ initialPublication = null, docId: propDocId = null }) => {
                                   </Button>
                                 )}
                               </Box>
-                            </Grid>
-
-                            <Grid item xs={12} sm={6}>
-                              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-                                {t('docid_page.modal.generated_identifier_field')}
-                              </Typography>
-                              <TextField
-                                fullWidth
-                                value={item.generated_identifier || ''}
-                                InputProps={{ readOnly: true, disableUnderline: true }}
-                                variant="filled"
-                                size="small"
-                                sx={{ '& .MuiFilledInput-root': { cursor: 'default' }, '& .MuiFilledInput-input': { cursor: 'default' } }}
-                              />
                             </Grid>
                           </Grid>
                         </Box>

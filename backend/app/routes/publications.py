@@ -1365,7 +1365,10 @@ def get_publication(publication_id):
                 'type': funder.type,
                 'funder_type': funder.funder_type_id,
                 'other_name': funder.other_name,
-                'country': funder.country
+                'country': funder.country,
+                # The new-version page copies the funder's ROR from here
+                'identifier': funder.identifier,
+                'identifier_type': funder.identifier_type
             } for funder in data.publication_funders
         ]
 

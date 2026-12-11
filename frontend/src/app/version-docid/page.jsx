@@ -146,39 +146,61 @@ const VersionDocIDInner = () => {
           description: parentData.document_description || '',
           generatedId: '' // Must generate a new DOCiD
         },
+        // get-publication returns these groups as publication_creators,
+        // publication_organizations, publication_funders and publication_projects.
         creators: {
-          creators: (parentData.creators || []).map((creator) => ({
-            familyName: creator.family_name || '',
-            givenName: creator.given_name || '',
-            identifier_type: creator.identifier_type || '',
-            role: creator.role_id || '',
-            orcidId: creator.identifier || ''
-          }))
+          // A national ID is masked when the viewer does not own the parent;
+          // copying the mask would save it as the ID, so leave those out.
+          creators: (parentData.publication_creators || [])
+            .filter((creator) => !creator.identifier_masked)
+            .map((creator) => ({
+              familyName: creator.family_name || '',
+              givenName: creator.given_name || '',
+              identifier_type: creator.identifier_type || '',
+              role: creator.role || '',
+              orcidId: creator.identifier || '',
+              affiliation: creator.affiliation || ''
+            }))
         },
         organizationsRor: {
-          organizations: (parentData.organizations || [])
+          organizations: (parentData.publication_organizations || [])
             .filter((org) => org.identifier_type === 'ror')
             .map((org) => ({
               name: org.name || '',
               otherName: org.other_name || '',
               type: org.type || '',
               country: org.country || '',
-              rorId: org.identifier || ''
+              rorId: org.identifier || '',
+              rrid: org.rrid || ''
             }))
         },
         organizationsIsni: {
-          organizations: (parentData.organizations || [])
+          organizations: (parentData.publication_organizations || [])
             .filter((org) => org.identifier_type === 'isni')
             .map((org) => ({
               name: org.name || '',
               otherName: org.other_name || '',
               type: org.type || '',
               country: org.country || '',
-              rorId: org.identifier || ''
+              rorId: org.isni || org.identifier || '',
+              rrid: org.rrid || ''
+            }))
+        },
+        organizationsRinggold: {
+          organizations: (parentData.publication_organizations || [])
+            .filter((org) => org.identifier_type === 'ringgold')
+            .map((org) => ({
+              name: org.name || '',
+              otherName: org.other_name || '',
+              type: org.type || '',
+              country: org.country || '',
+              rorId: org.ringgold_id || org.identifier || '',
+              isni: org.isni || '',
+              rrid: org.rrid || ''
             }))
         },
         funders: {
-          funders: (parentData.funders || []).map((funder) => ({
+          funders: (parentData.publication_funders || []).map((funder) => ({
             name: funder.name || '',
             otherName: funder.other_name || '',
             type: funder.type || '',
@@ -187,10 +209,10 @@ const VersionDocIDInner = () => {
           }))
         },
         project: {
-          projects: (parentData.projects || []).map((project) => ({
+          projects: (parentData.publication_projects || []).map((project) => ({
             title: project.title || '',
             raidId: project.raid_id || project.identifier || '',
-            type: project.description || ''
+            description: project.description || ''
           }))
         }
       }));
@@ -567,6 +589,8 @@ const VersionDocIDInner = () => {
           submitData.append(`organizationIsni[${index}][type]`, organization.type);
           submitData.append(`organizationIsni[${index}][country]`, organization.country);
           submitData.append(`organizationIsni[${index}][ror_id]`, organization.rorId || '');
+          // /version reads the ISNI from isni_id (the form keeps it in rorId)
+          submitData.append(`organizationIsni[${index}][isni_id]`, organization.isni || organization.rorId || '');
           submitData.append(`organizationIsni[${index}][rrid]`, organization.rrid || '');
         });
       }
@@ -600,7 +624,7 @@ const VersionDocIDInner = () => {
         formData.project.projects.forEach((project, index) => {
           submitData.append(`projects[${index}][title]`, project.title);
           submitData.append(`projects[${index}][raid_id]`, project.raidId);
-          submitData.append(`projects[${index}][description]`, project.type);
+          submitData.append(`projects[${index}][description]`, project.description || '');
         });
       }
 

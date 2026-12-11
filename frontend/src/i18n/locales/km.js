@@ -438,7 +438,7 @@ const translations = {
     "raid_url": "RAID URL",
     "find_project": "រ ក គ ម្ រ ោ ង",
     "searching": "ក ំ ព ុ ង ស្ វ ែ ង រ ក...",
-    "get_raid_id": "ទ ទ ួ ល RAID ID",
+    "get_raid_id": "របៀបទទួលបាន RAiD",
     "project_title": "ចំ ណ ង ជើ ង គ ម្ រ ោ ង",
     "project_description": "ព ណ៌ ន ា គ ម្ រ ោ ង",
     "title": "ចំ ណ ង ជើ ង",

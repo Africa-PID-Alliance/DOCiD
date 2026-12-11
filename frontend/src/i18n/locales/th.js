@@ -437,7 +437,7 @@ const translations = {
     "raid_url": "RAID URL",
     "find_project": "ค้นหาโครงการ",
     "searching": "กำลังค้นหา...",
-    "get_raid_id": "รับ RAID ID",
+    "get_raid_id": "วิธีรับ RAiD",
     "project_title": "ชื่อโครงการ",
     "project_description": "คำอธิบายโครงการ",
     "title": "ชื่อเรื่อง",

@@ -813,7 +813,7 @@ const AssignDocID = () => {
         formData.project.projects.forEach((project, index) => {
           submitData.append(`projects[${index}][title]`, project.title);
           submitData.append(`projects[${index}][raid_id]`, project.raidId);
-          submitData.append(`projects[${index}][description]`, project.type);
+          submitData.append(`projects[${index}][description]`, project.description || '');
         });
       }
 

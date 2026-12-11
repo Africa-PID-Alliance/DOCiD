@@ -436,7 +436,7 @@ const translations = {
     "raid_url": "URL ya RAID",
     "find_project": "Tafuta Mradi",
     "searching": "Inatafuta...",
-    "get_raid_id": "PATA KITAMBULISHO CHA RAID",
+    "get_raid_id": "Jinsi ya kupata RAiD",
     "project_title": "Kichwa cha Mradi",
     "project_description": "Maelezo ya Mradi",
     "title": "Kichwa",

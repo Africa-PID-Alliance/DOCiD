@@ -437,7 +437,7 @@ const translations = {
     "raid_url": "RAID URL",
     "find_project": "परियोजना खोजें",
     "searching": "खोजा जा रहा है...",
-    "get_raid_id": "RAID ID प्राप्त करें",
+    "get_raid_id": "RAiD कैसे प्राप्त करें",
     "project_title": "परियोजना शीर्षक",
     "project_description": "परियोजना विवरण",
     "title": "शीर्षक",

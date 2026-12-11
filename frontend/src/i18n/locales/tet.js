@@ -437,7 +437,7 @@ const translations = {
     "raid_url": "RAID URL",
     "find_project": "Hetan Projetu",
     "searching": "Hela buka...",
-    "get_raid_id": "HETAN RAID ID",
+    "get_raid_id": "Oinsá atu hetan RAiD",
     "project_title": "Títulu Projetu",
     "project_description": "Deskrisaun Projetu",
     "title": "Títulu",

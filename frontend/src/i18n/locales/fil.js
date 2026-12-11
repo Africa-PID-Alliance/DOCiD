@@ -437,7 +437,7 @@ const translations = {
     "raid_url": "RAID URL",
     "find_project": "Hanapin ang Proyekto",
     "searching": "Naghahanap...",
-    "get_raid_id": "KUMUHA NG RAID ID",
+    "get_raid_id": "Paano kumuha ng RAiD",
     "project_title": "Pamagat ng Proyekto",
     "project_description": "Paglalarawan ng Proyekto",
     "title": "Pamagat",
