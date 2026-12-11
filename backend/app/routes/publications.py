@@ -7,6 +7,7 @@ from werkzeug.utils import secure_filename
 from flask import Blueprint, jsonify, request, Response, abort, g
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity, verify_jwt_in_request
 from app.utils.sanitize_html import sanitize_rich_text
+from app.utils.raid_links import build_raid_link
 from app.utils.publication_dates import (
     created_at_of, parse_publication_date_input, publication_date_of,
 )
@@ -334,17 +335,6 @@ def _add_rights_declaration(publication_id, user_id, record):
         ip_address=request.environ.get('HTTP_X_REAL_IP', request.remote_addr),
         user_agent=request.headers.get('User-Agent', ''),
     ))
-
-
-def build_raid_link(raid_id):
-    """
-    Return the link stored for a RAiD: full URLs are kept as entered, bare
-    `prefix/suffix` IDs are appended to RAID_LINK_BASE_URL.
-    """
-    if raid_id.startswith('http://') or raid_id.startswith('https://'):
-        return raid_id
-    base_url = Config.RAID_LINK_BASE_URL.rstrip('/')
-    return f"{base_url}/{raid_id}"
 
 
 _REAL_DOI_RE = re.compile(r'^10\.\d+/')
@@ -4442,7 +4432,7 @@ def create_version():
                 title=project_title,
                 description=project_description or '',
                 raid_id=project_raid_id or '',
-                identifier=project_raid_id or '',
+                identifier=build_raid_link(project_raid_id) if project_raid_id else '',
                 identifier_type='raid' if project_raid_id else ''
             )
             db.session.add(project)

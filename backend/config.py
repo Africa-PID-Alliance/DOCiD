@@ -88,9 +88,10 @@ class Config:
     RAID_CLIENT_SECRET = os.getenv('RAID_CLIENT_SECRET')
     RAID_USERNAME = os.getenv('RAID_USERNAME')
     RAID_PASSWORD = os.getenv('RAID_PASSWORD')
-    # Base for the RAiD links stored on projects: https://raid.org/ in production;
-    # demo RAiDs only exist in the login-only demo app.
-    RAID_LINK_BASE_URL = os.getenv('RAID_LINK_BASE_URL') or 'https://app.demo.raid.org.au/raids/'
+    # Base for the RAiD links stored on projects. Lookups use the production
+    # Federation API by default, so links default to raid.org, which resolves
+    # production RAiDs only. Demo RAiDs: https://app.demo.raid.org.au/raids/
+    RAID_LINK_BASE_URL = os.getenv('RAID_LINK_BASE_URL') or 'https://raid.org/'
 
     # Metadata Enrichment Configuration
     OPENALEX_CONTACT_EMAIL = os.getenv('OPENALEX_CONTACT_EMAIL', 'admin@docid.africapidalliance.org')

@@ -40,6 +40,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 RAID_CONFIG = {
+    # Lookups: the public, read-only RAiD Federation API (https://docs.api.raid.org/).
+    # No credentials; demo equivalent is https://api.demo.raid.org/raid/
+    'LOOKUP_URL': os.getenv('RAID_LOOKUP_URL') or "https://api.raid.org/raid/",
+    # Minting: the authenticated API of the service point (needs the credentials below)
     'API_URL': os.getenv('RAID_API_URL', "https://api.demo.raid.org.au/raid/"),
     'TOKEN_URL': os.getenv('RAID_TOKEN_URL', "https://iam.demo.raid.org.au/realms/raid/protocol/openid-connect/token"),
     'GRANT_TYPE': os.getenv('RAID_GRANT_TYPE', "password"),
@@ -250,16 +254,16 @@ def get_raid():
         required: true
         schema:
           type: string
-          description: The full RAID URL (e.g., "https://app.demo.raid.org.au/raids/10.80368/b1adfb3a").
+          description: The RAiD, as "10.26259/0e59e9a5" or "https://raid.org/10.26259/0e59e9a5".
     responses:
       200:
         description: Successfully retrieved RAID data.
       400:
         description: Invalid RAID identifier or URL.
-      403:
-        description: Access denied.
-      500:
-        description: Internal server error.
+      404:
+        description: Not in the Federation API (embargoed, or minted in the last day).
+      502:
+        description: The Federation API failed or could not be reached.
     """
     try:
         # Get the full RAID URL from query parameters
@@ -293,28 +297,27 @@ def get_raid():
         # Validate the extracted RAID identifier
         validate_raid_identifier(prefix, suffix)
 
-        # Ensure a valid token
-        token = ensure_valid_token()
-        if not token:
-            return jsonify({'error': 'Failed to obtain valid access token'}), 500
-
-        # Construct API URL and make the request
-        api_url = f"{RAID_CONFIG['API_URL']}{prefix}/{suffix}"
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/json"
-        }
-
+        # The Federation API is public: no token. It serves open-access RAiDs
+        # only, refreshed once a day, so a RAiD minted today may 404 until tomorrow.
+        api_url = f"{RAID_CONFIG['LOOKUP_URL'].rstrip('/')}/{prefix}/{suffix}"
         logger.info(f"Making request to {api_url}")
-        response = requests.get(api_url, headers=headers, timeout=10)
+        response = requests.get(api_url, headers={"Accept": "application/json"}, timeout=10)
 
         if response.status_code == 200:
-            result = response.json()
-            return jsonify(result), 200
-        elif response.status_code == 403:
-            return jsonify({'error': 'Access denied - RAID may be closed or embargoed'}), 403
-        else:
-            return jsonify({'error': response.text}), response.status_code
+            return jsonify(response.json()), 200
+        if response.status_code == 404:
+            return jsonify({'error': (
+                f'RAiD {prefix}/{suffix} was not found. It may be embargoed, or too new: '
+                'new RAiDs can take up to a day to appear.'
+            )}), 404
+        try:
+            upstream_message = response.json().get('message')
+        except ValueError:
+            upstream_message = None
+        logger.error(f"RAiD lookup failed with status {response.status_code}: {response.text[:500]}")
+        return jsonify({'error': upstream_message or 'RAiD lookup failed'}), (
+            400 if response.status_code == 400 else 502
+        )
 
     except RAIDValidationError as e:
         logger.error(f"RAID validation error: {str(e)}")

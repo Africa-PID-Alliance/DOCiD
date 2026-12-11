@@ -50,6 +50,7 @@ from app.utils.licenses import (
     license_summary, resolve_license_input, rights_declaration_record,
 )
 from app.utils.publication_dates import parse_publication_date_input, publication_date_of
+from app.utils.raid_links import build_raid_link
 
 logger = logging.getLogger(__name__)
 
@@ -510,6 +511,22 @@ def delete_funder(publication_id, funder_id):
 
 # ---------- PROJECTS ----------
 
+def _project_identifier_fields(data):
+    """
+    raid_id / identifier / identifier_type for a project payload. With a RAiD,
+    the stored identifier is always the resolvable link (as on create), not
+    the bare ID the edit form sends. Without one, the payload is kept as sent.
+    """
+    raid_id = (data.get('raid_id') or '').strip()
+    if raid_id:
+        return {'raid_id': raid_id, 'identifier': build_raid_link(raid_id), 'identifier_type': 'raid'}
+    return {
+        'raid_id': None,
+        'identifier': data.get('identifier') or None,
+        'identifier_type': data.get('identifier_type') or None,
+    }
+
+
 @edit_bp.route('/<int:publication_id>/projects', methods=['POST'])
 @jwt_required()
 def add_project(publication_id):
@@ -525,9 +542,7 @@ def add_project(publication_id):
         publication_id=publication_id,
         title=title[:255],
         description=(data.get('description') or ''),
-        raid_id=(data.get('raid_id') or None),
-        identifier=(data.get('identifier') or None),
-        identifier_type=(data.get('identifier_type') or None),
+        **_project_identifier_fields(data),
     )
     db.session.add(project)
     db.session.flush()
@@ -548,6 +563,8 @@ def update_project(publication_id, project_id):
         return jsonify({'error': 'Project not found'}), 404
 
     data = request.get_json(silent=True) or {}
+    if 'raid_id' in data:
+        data = {**data, **_project_identifier_fields(data)}
     changes = {}
     for field in ('title', 'description', 'raid_id', 'identifier', 'identifier_type'):
         if field in data:

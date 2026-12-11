@@ -2727,14 +2727,26 @@ const DocIDPage =({ initialPublication = null, docId: propDocId = null }) => {
                               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                                 {t('docid_page.modal.identifier_field')}
                               </Typography>
-                              <TextField
-                                fullWidth
-                                value={item.identifier || item.raid_url || ''}
-                                InputProps={{ readOnly: true, disableUnderline: true }}
-                                variant="filled"
-                                size="small"
-                                sx={{ '& .MuiFilledInput-root': { cursor: 'default' }, '& .MuiFilledInput-input': { cursor: 'default' } }}
-                              />
+                              <Box display="flex" gap={1}>
+                                <TextField
+                                  fullWidth
+                                  value={item.identifier || item.raid_url || ''}
+                                  InputProps={{ readOnly: true, disableUnderline: true }}
+                                  variant="filled"
+                                  size="small"
+                                  sx={{ '& .MuiFilledInput-root': { cursor: 'default' }, '& .MuiFilledInput-input': { cursor: 'default' } }}
+                                />
+                                {/^https?:\/\//i.test(item.identifier || item.raid_url || '') && (
+                                  <Button
+                                    variant="contained"
+                                    size="small"
+                                    onClick={() => window.open(item.identifier || item.raid_url, '_blank', 'noopener,noreferrer')}
+                                    sx={{ minWidth: 'auto', px: 2 }}
+                                  >
+                                    View
+                                  </Button>
+                                )}
+                              </Box>
                             </Grid>
 
                             <Grid item xs={12} sm={6}>

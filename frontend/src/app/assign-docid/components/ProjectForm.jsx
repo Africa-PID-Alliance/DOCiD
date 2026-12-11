@@ -103,14 +103,14 @@ const ProjectForm = ({ formData, updateFormData }) => {
       }
       
       setCurrentProject({
-        title: data.title[0].text,
-        description: data.description[0].text,
+        title: data.title?.[0]?.text || '',
+        description: data.description?.[0]?.text || '',
         raidId: raidId
       });
     } catch (error) {
       console.error('Error fetching project:', error);
       // Show the specific error message from the API or a generic one
-      setError(error.message || t('assign_docid.projects_form.errors.failed_retrieve_data'));
+      setError(error.response?.data?.error || error.message || t('assign_docid.projects_form.errors.failed_retrieve_data'));
     } finally {
       setIsSearching(false);
     }
@@ -345,9 +345,9 @@ const ProjectForm = ({ formData, updateFormData }) => {
                     label={t('assign_docid.projects_form.raid_url')}
                     value={raidId}
                     onChange={handleRaidIdChange}
-                    placeholder="e.g., https://app.demo.raid.org.au/raids/10.80368/b1adfb3a"
+                    placeholder="e.g., https://raid.org/10.26259/0e59e9a5"
                     error={Boolean(error)}
-                    helperText={error || "Enter the full RAID URL"}
+                    helperText={error || "Enter the RAiD ID or its raid.org link"}
                   />
                   <Button
                     variant="contained"
