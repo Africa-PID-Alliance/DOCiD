@@ -1977,12 +1977,14 @@ def create_publication():
         type: string
         required: false
         description: >
-          Where the physical facility is. Required (with coordinates or an
-          address) when resourceType is "Physical Facility", optional otherwise.
-          A code from /get-list-facility-types. Other location[...] fields:
-          source_facility_type, latitude and longitude (WGS84 decimal degrees,
-          given together), street_address, locality, region, postal_code,
-          country, web_address (http/https), public_access (true/false).
+          Where the physical facility is. Required (with coordinates or a
+          physical address) when resourceType is "Physical Facility", optional
+          otherwise. A code from /get-list-facility-types. Other location[...]
+          fields: source_facility_type, latitude and longitude (WGS84 decimal
+          degrees, given together), physical_address (one free-text line),
+          geonames_id (a GeoNames id or geonames.org link, from
+          /api/v1/geonames/search), web_address (http/https), public_access
+          (true/false).
           /version takes the same fields; on /update-publication a location
           block replaces the stored one and an all-blank block removes it.
     responses:

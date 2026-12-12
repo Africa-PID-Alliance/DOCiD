@@ -789,11 +789,8 @@ class PublicationLocation(db.Model):
     source_facility_type = Column(String(255))  # the source registry's own, more specific label
     latitude = Column(Numeric(9, 6))
     longitude = Column(Numeric(9, 6))
-    street_address = Column(String(255))
-    locality = Column(String(255))  # city or town
-    region = Column(String(255))  # state, county or province
-    postal_code = Column(String(32))
-    country = Column(String(100))
+    physical_address = Column(String(500))  # one free-text line, e.g. "Harry Thuku Road, Nairobi, Kenya"
+    geonames_id = Column(Integer)  # the GeoNames place, e.g. 184745 = Nairobi; usually the city, not the building
     web_address = Column(String(500))
     public_access = Column(Boolean)  # None = unknown
 

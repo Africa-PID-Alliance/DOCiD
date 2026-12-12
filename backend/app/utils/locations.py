@@ -3,13 +3,15 @@ Where a DOCiD's physical facility is: a building, site or facility.
 
 A "Physical Facility" DOCiD (a cultural heritage centre, a swimming pool, a
 hospital...) is identified by its name (the DOCiD title), what kind of place it
-is (facility_type), and where it is: a point (latitude/longitude), an address,
-or both. Other resource types may carry a location too; only Physical Facility
-requires one.
+is (facility_type), and where it is: a point (latitude/longitude), a physical
+address, or both. Other resource types may carry a location too; only
+Physical Facility requires one.
 
 Coordinates are stored as WGS84 decimal degrees, the system GPS uses and every
 web map (Google Maps, OpenStreetMap...) can show, so the choice of map is a
-display concern only.
+display concern only. geonames_id names the GeoNames place it is in, usually
+the city or area (most buildings are not in GeoNames); the coordinates
+pinpoint the building.
 
 Forms send the location as location[<field>] keys, like filesPublications[i][...].
 """
@@ -24,7 +26,7 @@ PHYSICAL_FACILITY_RESOURCE_TYPE = 'Physical Facility'
 # a more specific label from a source registry goes in source_facility_type.
 FACILITY_TYPES = (
     ('cultural_heritage_centre', 'Cultural heritage centre'),
-    ('heritage_site', 'Heritage site'),
+    ('heritage_site', 'National Heritage Site'),
     ('museum', 'Museum'),
     ('landmark', 'Landmark'),
     ('library', 'Library'),
@@ -42,30 +44,34 @@ FACILITY_TYPES = (
 )
 FACILITY_TYPE_LABELS = dict(FACILITY_TYPES)
 
+GEONAMES_URI = 'https://sws.geonames.org/{}/'
+
 LOCATION_REQUIRED_MESSAGE = (
     'Location: a Physical Facility needs a location (facility type plus '
-    'coordinates or an address)'
+    'coordinates or a physical address)'
 )
 
 # Free-text fields and their column lengths.
 _TEXT_FIELDS = {
     'source_facility_type': 255,
-    'street_address': 255,
-    'locality': 255,
-    'region': 255,
-    'postal_code': 32,
-    'country': 100,
+    'physical_address': 500,
 }
 _FORM_FIELDS = (
-    'facility_type', 'latitude', 'longitude', 'web_address', 'public_access',
+    'facility_type', 'latitude', 'longitude', 'geonames_id', 'web_address', 'public_access',
     *_TEXT_FIELDS,
 )
 _COORDINATE_STEP = Decimal('0.000001')  # 6 decimals, about 11 cm
+_MAX_GEONAMES_ID = 2_147_483_647  # the Integer column's limit
 
 
 def requires_location(resource_type):
     """True for the resource type whose DOCiDs must carry a location."""
     return bool(resource_type) and resource_type.resource_type == PHYSICAL_FACILITY_RESOURCE_TYPE
+
+
+def geonames_uri(geonames_id):
+    """The GeoNames URI for an id, or None."""
+    return GEONAMES_URI.format(geonames_id) if geonames_id is not None else None
 
 
 def _clean(value):
@@ -86,6 +92,21 @@ def _coordinate(value, name, limit):
     if not number.is_finite() or not -limit <= number <= limit:
         raise ValueError(f'{name} must be between -{limit} and {limit}')
     return number.quantize(_COORDINATE_STEP, rounding=ROUND_HALF_EVEN)
+
+
+def _geonames_id(value):
+    """A GeoNames id: the number, or a https://sws.geonames.org/<id>/ or geonames.org/<id> link."""
+    if value is None:
+        return None
+    parts = urlsplit(value)
+    if parts.netloc:
+        host = parts.netloc.lower()
+        if not (host == 'geonames.org' or host.endswith('.geonames.org')):
+            raise ValueError('geonames_id must be a GeoNames id or a geonames.org link')
+        value = next((segment for segment in parts.path.split('/') if segment), '')
+    if not value.isdigit() or not 0 < int(value) <= _MAX_GEONAMES_ID:
+        raise ValueError('geonames_id must be a GeoNames id or a geonames.org link')
+    return int(value)
 
 
 def _public_access(value):
@@ -138,6 +159,7 @@ def parse_location_values(raw):
         'facility_type': facility_type,
         'latitude': latitude,
         'longitude': longitude,
+        'geonames_id': _geonames_id(raw['geonames_id']),
         'web_address': _web_address(raw['web_address']),
         'public_access': _public_access(raw['public_access']),
     }
@@ -146,8 +168,8 @@ def parse_location_values(raw):
             raise ValueError(f'{field} must be at most {max_length} characters')
         values[field] = raw[field]
 
-    if latitude is None and not (values['street_address'] or values['locality']):
-        raise ValueError('give coordinates (latitude and longitude) or an address')
+    if latitude is None and not values['physical_address']:
+        raise ValueError('give coordinates (latitude and longitude) or a physical_address')
     return values
 
 
@@ -180,11 +202,9 @@ def location_to_dict(location):
         'source_facility_type': location.source_facility_type,
         'latitude': float(location.latitude) if location.latitude is not None else None,
         'longitude': float(location.longitude) if location.longitude is not None else None,
-        'street_address': location.street_address,
-        'locality': location.locality,
-        'region': location.region,
-        'postal_code': location.postal_code,
-        'country': location.country,
+        'physical_address': location.physical_address,
+        'geonames_id': location.geonames_id,
+        'geonames_uri': geonames_uri(location.geonames_id),
         'web_address': location.web_address,
         'public_access': location.public_access,
     }
@@ -192,8 +212,8 @@ def location_to_dict(location):
 
 def location_to_cordra(location):
     """
-    Cordra content block for a PublicationLocation, or None. The point uses
-    DataCite's geoLocationPoint names so it maps straight onto DataCite.
+    Cordra content block for a PublicationLocation, or None. The point and the
+    address use DataCite's geoLocationPoint / geoLocationPlace names.
     """
     data = location_to_dict(location)
     if data is None:
@@ -203,13 +223,8 @@ def location_to_cordra(location):
         'facilityTypeLabel': data['facility_type_label'],
         'sourceFacilityType': data['source_facility_type'],
         'geoLocationPoint': None,
-        'address': {
-            'streetAddress': data['street_address'],
-            'locality': data['locality'],
-            'region': data['region'],
-            'postalCode': data['postal_code'],
-            'country': data['country'],
-        },
+        'geoLocationPlace': data['physical_address'],
+        'geoNames': None,
         'webAddress': data['web_address'],
         'publicAccess': data['public_access'],
     }
@@ -218,4 +233,6 @@ def location_to_cordra(location):
             'pointLatitude': data['latitude'],
             'pointLongitude': data['longitude'],
         }
+    if data['geonames_id'] is not None:
+        block['geoNames'] = {'id': data['geonames_id'], 'uri': data['geonames_uri']}
     return block
