@@ -1,6 +1,6 @@
 import time
 from datetime import datetime
-from sqlalchemy import Column, Integer, BigInteger, String, Text, ForeignKey, Date, DateTime, Enum, Boolean, event
+from sqlalchemy import Column, Integer, BigInteger, String, Text, ForeignKey, Date, DateTime, Enum, Boolean, Numeric, event
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
@@ -605,6 +605,7 @@ class Publications(db.Model):
                                          order_by='PublicationDocuments.id')
     publication_creators = relationship('PublicationCreators', back_populates='publication', cascade="all, delete-orphan")
     publication_organizations = relationship('PublicationOrganization', back_populates='publication', cascade="all, delete-orphan")
+    location = relationship('PublicationLocation', back_populates='publication', uselist=False, cascade="all, delete-orphan")
     publication_funders = relationship('PublicationFunders', back_populates='publication', cascade="all, delete-orphan")
     publication_projects = relationship('PublicationProjects', back_populates='publication', cascade="all, delete-orphan")
     parent_publication = relationship('Publications', remote_side='Publications.id', foreign_keys=[parent_id], backref='versions')
@@ -769,6 +770,37 @@ class PublicationOrganization(db.Model):
 
     def __repr__(self):
         return f"<PublicationOrganization(id={self.id}, name='{self.name}', publication_id={self.publication_id})>"
+
+
+class PublicationLocation(db.Model):
+    """
+    Where a DOCiD's physical facility is (building, site, facility).
+
+    At most one per publication. Required for the "Physical Facility" resource
+    type, optional for others; validation lives in app/utils/locations.py.
+    Coordinates are WGS84 decimal degrees, so any map can show them.
+    """
+    __tablename__ = 'publication_locations'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    publication_id = Column(Integer, ForeignKey('publications.id', ondelete='CASCADE'),
+                            nullable=False, unique=True, index=True)
+    facility_type = Column(String(50), nullable=False)  # code from app.utils.locations.FACILITY_TYPES
+    source_facility_type = Column(String(255))  # the source registry's own, more specific label
+    latitude = Column(Numeric(9, 6))
+    longitude = Column(Numeric(9, 6))
+    street_address = Column(String(255))
+    locality = Column(String(255))  # city or town
+    region = Column(String(255))  # state, county or province
+    postal_code = Column(String(32))
+    country = Column(String(100))
+    web_address = Column(String(500))
+    public_access = Column(Boolean)  # None = unknown
+
+    publication = relationship('Publications', back_populates='location')
+
+    def __repr__(self):
+        return f"<PublicationLocation(id={self.id}, publication_id={self.publication_id}, facility_type='{self.facility_type}')>"
 
 
 class Tenant(db.Model):

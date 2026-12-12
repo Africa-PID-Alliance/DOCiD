@@ -1,0 +1,221 @@
+"""
+Where a DOCiD's physical facility is: a building, site or facility.
+
+A "Physical Facility" DOCiD (a cultural heritage centre, a swimming pool, a
+hospital...) is identified by its name (the DOCiD title), what kind of place it
+is (facility_type), and where it is: a point (latitude/longitude), an address,
+or both. Other resource types may carry a location too; only Physical Facility
+requires one.
+
+Coordinates are stored as WGS84 decimal degrees, the system GPS uses and every
+web map (Google Maps, OpenStreetMap...) can show, so the choice of map is a
+display concern only.
+
+Forms send the location as location[<field>] keys, like filesPublications[i][...].
+"""
+
+from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN
+from urllib.parse import urlsplit
+
+PHYSICAL_FACILITY_RESOURCE_TYPE = 'Physical Facility'
+
+# Controlled vocabulary for facility_type: (code, label). Provisional until the
+# TIB / Hochschule Koblenz partners settle the vocabulary (ISO norm, IPTC...);
+# a more specific label from a source registry goes in source_facility_type.
+FACILITY_TYPES = (
+    ('cultural_heritage_centre', 'Cultural heritage centre'),
+    ('heritage_site', 'Heritage site'),
+    ('museum', 'Museum'),
+    ('landmark', 'Landmark'),
+    ('library', 'Library'),
+    ('archive', 'Archive'),
+    ('sports_facility', 'Sports facility'),
+    ('swimming_pool', 'Swimming pool'),
+    ('sports_hall', 'Sports hall'),
+    ('stadium', 'Stadium'),
+    ('sports_field', 'Sports field'),
+    ('hospital', 'Hospital'),
+    ('university_campus', 'University campus'),
+    ('research_facility', 'Research facility'),
+    ('public_building', 'Public building'),
+    ('other', 'Other'),
+)
+FACILITY_TYPE_LABELS = dict(FACILITY_TYPES)
+
+LOCATION_REQUIRED_MESSAGE = (
+    'Location: a Physical Facility needs a location (facility type plus '
+    'coordinates or an address)'
+)
+
+# Free-text fields and their column lengths.
+_TEXT_FIELDS = {
+    'source_facility_type': 255,
+    'street_address': 255,
+    'locality': 255,
+    'region': 255,
+    'postal_code': 32,
+    'country': 100,
+}
+_FORM_FIELDS = (
+    'facility_type', 'latitude', 'longitude', 'web_address', 'public_access',
+    *_TEXT_FIELDS,
+)
+_COORDINATE_STEP = Decimal('0.000001')  # 6 decimals, about 11 cm
+
+
+def requires_location(resource_type):
+    """True for the resource type whose DOCiDs must carry a location."""
+    return bool(resource_type) and resource_type.resource_type == PHYSICAL_FACILITY_RESOURCE_TYPE
+
+
+def _clean(value):
+    """Trimmed string, or None for blank/missing/'undefined'/'null'."""
+    if value is None:
+        return None
+    value = str(value).strip()
+    if not value or value.lower() in ('undefined', 'null'):
+        return None
+    return value
+
+
+def _coordinate(value, name, limit):
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        raise ValueError(f'{name} must be a number in decimal degrees')
+    if not number.is_finite() or not -limit <= number <= limit:
+        raise ValueError(f'{name} must be between -{limit} and {limit}')
+    return number.quantize(_COORDINATE_STEP, rounding=ROUND_HALF_EVEN)
+
+
+def _public_access(value):
+    if value is None:
+        return None
+    lowered = value.lower()
+    if lowered in ('true', '1', 'yes'):
+        return True
+    if lowered in ('false', '0', 'no'):
+        return False
+    raise ValueError('public_access must be true or false')
+
+
+def _web_address(value):
+    if value is None:
+        return None
+    parts = urlsplit(value)
+    if parts.scheme not in ('http', 'https') or not parts.netloc:
+        raise ValueError('web_address must be an http(s) URL')
+    if len(value) > 500:
+        raise ValueError('web_address must be at most 500 characters')
+    return value
+
+
+def parse_location_values(raw):
+    """
+    Validate one location given as {field: string}.
+
+    Returns the column values for PublicationLocation, or None when every field
+    is blank. Raises ValueError naming the first problem.
+    """
+    raw = {field: _clean(raw.get(field)) for field in _FORM_FIELDS}
+    if not any(raw.values()):
+        return None
+
+    facility_type = raw['facility_type']
+    if facility_type is None:
+        raise ValueError('facility_type is required')
+    if facility_type not in FACILITY_TYPE_LABELS:
+        raise ValueError(f"unknown facility_type '{facility_type}'")
+
+    if (raw['latitude'] is None) != (raw['longitude'] is None):
+        raise ValueError('latitude and longitude must be given together')
+    latitude = longitude = None
+    if raw['latitude'] is not None:
+        latitude = _coordinate(raw['latitude'], 'latitude', 90)
+        longitude = _coordinate(raw['longitude'], 'longitude', 180)
+
+    values = {
+        'facility_type': facility_type,
+        'latitude': latitude,
+        'longitude': longitude,
+        'web_address': _web_address(raw['web_address']),
+        'public_access': _public_access(raw['public_access']),
+    }
+    for field, max_length in _TEXT_FIELDS.items():
+        if raw[field] is not None and len(raw[field]) > max_length:
+            raise ValueError(f'{field} must be at most {max_length} characters')
+        values[field] = raw[field]
+
+    if latitude is None and not (values['street_address'] or values['locality']):
+        raise ValueError('give coordinates (latitude and longitude) or an address')
+    return values
+
+
+def read_location_form(form):
+    """
+    Read location[<field>] keys from a /publish, /version or /update form.
+
+    Returns (provided, values, error):
+      provided -- the form had at least one location[...] key
+      values   -- column values, or None when absent or all blank
+      error    -- "Location: ..." message, or None
+    """
+    provided = any(key.startswith('location[') for key in form.keys())
+    if not provided:
+        return False, None, None
+    raw = {field: form.get(f'location[{field}]') for field in _FORM_FIELDS}
+    try:
+        return True, parse_location_values(raw), None
+    except ValueError as e:
+        return True, None, f'Location: {e}'
+
+
+def location_to_dict(location):
+    """API shape of a PublicationLocation, or None."""
+    if location is None:
+        return None
+    return {
+        'facility_type': location.facility_type,
+        'facility_type_label': FACILITY_TYPE_LABELS.get(location.facility_type, location.facility_type),
+        'source_facility_type': location.source_facility_type,
+        'latitude': float(location.latitude) if location.latitude is not None else None,
+        'longitude': float(location.longitude) if location.longitude is not None else None,
+        'street_address': location.street_address,
+        'locality': location.locality,
+        'region': location.region,
+        'postal_code': location.postal_code,
+        'country': location.country,
+        'web_address': location.web_address,
+        'public_access': location.public_access,
+    }
+
+
+def location_to_cordra(location):
+    """
+    Cordra content block for a PublicationLocation, or None. The point uses
+    DataCite's geoLocationPoint names so it maps straight onto DataCite.
+    """
+    data = location_to_dict(location)
+    if data is None:
+        return None
+    block = {
+        'facilityType': data['facility_type'],
+        'facilityTypeLabel': data['facility_type_label'],
+        'sourceFacilityType': data['source_facility_type'],
+        'geoLocationPoint': None,
+        'address': {
+            'streetAddress': data['street_address'],
+            'locality': data['locality'],
+            'region': data['region'],
+            'postalCode': data['postal_code'],
+            'country': data['country'],
+        },
+        'webAddress': data['web_address'],
+        'publicAccess': data['public_access'],
+    }
+    if data['latitude'] is not None:
+        block['geoLocationPoint'] = {
+            'pointLatitude': data['latitude'],
+            'pointLongitude': data['longitude'],
+        }
+    return block

@@ -27,6 +27,7 @@ try:
     from config import Config
     from app.service_codra import update_object, create_or_update_semantic_object, build_openalex_external_metadata
     from app.utils.publication_dates import publication_date_of
+    from app.utils.locations import location_to_cordra
     from app.models import (
         Publications, PublicationFiles, PublicationDocuments,
         PublicationCreators, PublicationOrganization, PublicationFunders,
@@ -116,6 +117,11 @@ def push_publication_to_cordra(publication):
             "groupName": publication.document_title,  # Container iD requires groupName
             "created_on": int(publication.published.timestamp()) if publication.published else None
         }
+
+        # Where a physical facility is (only DOCiDs that have a location).
+        location = location_to_cordra(publication.location)
+        if location:
+            metadata["location"] = location
 
         # Inject OpenAlex enrichment + provenance if available (Phase 1)
         external_metadata, provenance_events = build_openalex_external_metadata(publication)

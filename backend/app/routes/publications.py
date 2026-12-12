@@ -16,8 +16,12 @@ from app.utils.licenses import (
     RIGHTS_DECLARATION_VERSION, is_rights_declared, license_details, license_summary,
     resolve_license_input, rights_declaration_record,
 )
+from app.utils.locations import (
+    FACILITY_TYPES, LOCATION_REQUIRED_MESSAGE, location_to_dict, read_location_form,
+    requires_location,
+)
 from app import db
-from app.models import Publications,PublicationFiles,PublicationDocuments,PublicationCreators,PublicationOrganization,PublicationFunders,PublicationProjects,DocidRrid,NationalIdResearcher,Licenses
+from app.models import Publications,PublicationFiles,PublicationDocuments,PublicationCreators,PublicationOrganization,PublicationFunders,PublicationProjects,DocidRrid,NationalIdResearcher,Licenses,PublicationLocation
 from app.models import ResourceTypes,FunderTypes,CreatorsRoles,creatorsIdentifiers,PublicationIdentifierTypes,PublicationTypes,UserAccount,PublicationDrafts,PublicationAuditTrail,AccountTypes
 from app.models import DSPACE_WITHHELD_STATUSES
 # from app.service_codra import push_apa_metadata
@@ -309,6 +313,20 @@ def _read_file_dates_and_licenses():
     return values, None
 
 
+def _read_new_location(resource_type_obj):
+    """
+    Read location[...] from a /publish or /version form, before anything is
+    created. A Physical Facility must have one; other types may.
+    Returns (column values or None, None) or (None, error_response).
+    """
+    _provided, values, error = read_location_form(request.form)
+    if error:
+        return None, (jsonify({'message': error}), 400)
+    if values is None and requires_location(resource_type_obj):
+        return None, (jsonify({'message': LOCATION_REQUIRED_MESSAGE}), 400)
+    return values, None
+
+
 def _licensed_files(file_values):
     """{1-based form position: licence} for the files given a licence."""
     return {index + 1: values[2] for index, values in file_values.items() if values[2] is not None}
@@ -488,6 +506,23 @@ def get_resource_types():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+
+
+@publications_bp.route('/get-list-facility-types', methods=['GET'])
+def get_facility_types():
+    """
+    Facility types for a DOCiD's location (location[facility_type]).
+
+    A provisional controlled vocabulary; a more specific label from a source
+    registry goes in location[source_facility_type].
+    ---
+    tags:
+      - Publications
+    responses:
+      200:
+        description: List of {code, label}
+    """
+    return jsonify([{'code': code, 'label': label} for code, label in FACILITY_TYPES]), 200
 
 
 @publications_bp.route('/get-list-funder-types', methods=['GET'])
@@ -1386,6 +1421,7 @@ def get_publication(publication_id):
         # Normalize /uploads URLs to this server's UPLOADS_BASE_URL
         # (see module-level _normalize_publication_dict for the rules).
         _normalize_publication_dict(publication_dict, pub=data)
+        publication_dict['location'] = location_to_dict(data.location)
         _redact_national_ids(publication_dict, pub=data)
         publication_dict['repository_status'] = _repository_status_dto(data)
 
@@ -1402,6 +1438,10 @@ def get_publication(publication_id):
                         item_root = ET.SubElement(list_root, "item")
                         for k, v in item.items():
                             ET.SubElement(item_root, k).text = str(v)
+                elif isinstance(value, dict):
+                    dict_root = ET.SubElement(root, key)
+                    for k, v in value.items():
+                        ET.SubElement(dict_root, k).text = '' if v is None else str(v)
                 else:
                     ET.SubElement(root, key).text = str(value)
 
@@ -1595,6 +1635,7 @@ def get_publication_by_docid_prefix():
 
         # Normalize /uploads URLs (see module-level _normalize_publication_dict).
         _normalize_publication_dict(publication_dict, pub=data)
+        publication_dict['location'] = location_to_dict(data.location)
         _redact_national_ids(publication_dict, pub=data)
         publication_dict['repository_status'] = _repository_status_dto(data)
 
@@ -1611,6 +1652,10 @@ def get_publication_by_docid_prefix():
                         item_root = ET.SubElement(list_root, "item")
                         for k, v in item.items():
                             ET.SubElement(item_root, k).text = str(v)
+                elif isinstance(value, dict):
+                    dict_root = ET.SubElement(root, key)
+                    for k, v in value.items():
+                        ET.SubElement(dict_root, k).text = '' if v is None else str(v)
                 else:
                     ET.SubElement(root, key).text = str(value)
 
@@ -1811,6 +1856,7 @@ def get_publication_by_docid_simple(document_docid):
 
         # Normalize /uploads URLs (see module-level _normalize_publication_dict).
         _normalize_publication_dict(publication_dict, pub=data)
+        publication_dict['location'] = location_to_dict(data.location)
         _redact_national_ids(publication_dict, pub=data)
         publication_dict['repository_status'] = _repository_status_dto(data)
 
@@ -1827,6 +1873,10 @@ def get_publication_by_docid_simple(document_docid):
                         item_root = ET.SubElement(list_root, "item")
                         for k, v in item.items():
                             ET.SubElement(item_root, k).text = str(v)
+                elif isinstance(value, dict):
+                    dict_root = ET.SubElement(root, key)
+                    for k, v in value.items():
+                        ET.SubElement(dict_root, k).text = '' if v is None else str(v)
                 else:
                     ET.SubElement(root, key).text = str(value)
 
@@ -1922,6 +1972,19 @@ def create_publication():
           Must be "true" when any publication file has a licence: the depositor
           confirms the rights declaration from /get-list-licenses. Recorded in the
           audit trail.
+      - name: location[facility_type]
+        in: formData
+        type: string
+        required: false
+        description: >
+          Where the physical facility is. Required (with coordinates or an
+          address) when resourceType is "Physical Facility", optional otherwise.
+          A code from /get-list-facility-types. Other location[...] fields:
+          source_facility_type, latitude and longitude (WGS84 decimal degrees,
+          given together), street_address, locality, region, postal_code,
+          country, web_address (http/https), public_access (true/false).
+          /version takes the same fields; on /update-publication a location
+          block replaces the stored one and an all-blank block removes it.
     responses:
       200:
         description:  Publication created successfully.
@@ -2069,6 +2132,10 @@ def create_publication():
             logger.warning(f"User {user_id} not permitted to mint resource type {resource_type_id}")
             return jsonify({"message": "Resource type not permitted for your account"}), 403
 
+        location_values, location_error = _read_new_location(resource_type_obj)
+        if location_error:
+            return location_error
+
         logger.info(f"User validated: ID={user_id}")
 
         # Handle file uploads if they exist
@@ -2095,6 +2162,8 @@ def create_publication():
             avatar=avatar,
             publication_poster_url=publication_poster_url
         )
+        if location_values:
+            publication.location = PublicationLocation(**location_values)
         db.session.add(publication)
 
         # Flush to get the newly created ID
@@ -3382,7 +3451,35 @@ def update_publication(publication_id):
                     logger.info(f"Resource type updated from {old_value} to {resource_type_id}")
             except ValueError:
                 return jsonify({'message': f'Invalid resource type format: {new_resource_type}'}), 400
-        
+
+        # Location: a location[...] block replaces the stored one (all blank
+        # removes it); no block leaves it as it is. A Physical Facility keeps one.
+        location_provided, location_values, location_error = read_location_form(request.form)
+        if location_error:
+            db.session.rollback()
+            return jsonify({'message': location_error}), 400
+        keeps_location = location_values is not None if location_provided else publication.location is not None
+        if not keeps_location and requires_location(db.session.get(ResourceTypes, publication.resource_type_id)):
+            db.session.rollback()
+            return jsonify({'message': LOCATION_REQUIRED_MESSAGE}), 400
+        if location_provided:
+            old_location = location_to_dict(publication.location)
+            if location_values is None:
+                publication.location = None
+            elif publication.location is None:
+                publication.location = PublicationLocation(**location_values)
+            else:
+                for field, value in location_values.items():
+                    setattr(publication.location, field, value)
+            new_location = location_to_dict(publication.location)
+            if new_location != old_location:
+                changes_made.append({
+                    'field': 'location',
+                    'old_value': json.dumps(old_location) if old_location else None,
+                    'new_value': json.dumps(new_location) if new_location else None,
+                })
+                logger.info("Location updated")
+
         # Update DOI if provided. Only accept real CrossRef/DataCite DOIs;
         # silently drop DOCiD Handles or other malformed inputs.
         new_doi = coerce_real_doi(clean_undefined_string(request.form.get('doi')))
@@ -3680,6 +3777,7 @@ def get_publication_for_edit(publication_id):
         ]
         
         _normalize_publication_dict(publication_dict, pub=data)
+        publication_dict['location'] = location_to_dict(data.location)
 
         logger.info(f"Publication data for edit retrieved successfully: ID={publication_id}, User={user_id}")
         return jsonify(publication_dict), 200
@@ -4170,6 +4268,10 @@ def create_version():
             logger.warning(f"User {user_id} not permitted to mint resource type {resource_type_id}")
             return jsonify({'message': 'Resource type not permitted for your account'}), 403
 
+        location_values, location_error = _read_new_location(resource_type_obj)
+        if location_error:
+            return location_error
+
         # --- Owner check: only parent owner can create versions ---
         if parent_publication.user_id != user_id:
             logger.warning(f"User {user_id} attempted to version publication {parent_id} owned by user {parent_publication.user_id}")
@@ -4218,6 +4320,8 @@ def create_version():
             parent_id=root_parent_id,
             version_number=new_version_number
         )
+        if location_values:
+            publication.location = PublicationLocation(**location_values)
         db.session.add(publication)
         db.session.flush()
         publication_id = publication.id
