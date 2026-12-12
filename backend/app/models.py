@@ -791,6 +791,7 @@ class PublicationLocation(db.Model):
     longitude = Column(Numeric(9, 6))
     physical_address = Column(String(500))  # one free-text line, e.g. "Harry Thuku Road, Nairobi, Kenya"
     geonames_id = Column(Integer)  # the GeoNames place, e.g. 184745 = Nairobi; usually the city, not the building
+    geonames_scope = Column(String(20))  # what geonames_id covers: facility | complex | locality
     web_address = Column(String(500))
     public_access = Column(Boolean)  # None = unknown
 

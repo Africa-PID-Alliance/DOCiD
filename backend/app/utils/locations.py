@@ -46,6 +46,14 @@ FACILITY_TYPE_LABELS = dict(FACILITY_TYPES)
 
 GEONAMES_URI = 'https://sws.geonames.org/{}/'
 
+# What a location's geonames_id covers (TIB's location spec): the facility
+# itself, a site or complex it belongs to, or the city/area it is in.
+GEONAMES_SCOPES = ('facility', 'complex', 'locality')
+
+# GeoNames feature classes/codes behind suggest_geonames_scope.
+_LOCALITY_FEATURE_CLASSES = ('A', 'P')  # countries, regions, admin areas; cities, towns, villages
+_COMPLEX_FEATURE_CODES = ('UNIV', 'AIRP', 'PRK')  # university, airport, park: sites holding several facilities
+
 LOCATION_REQUIRED_MESSAGE = (
     'Location: a Physical Facility needs a location (facility type plus '
     'coordinates or a physical address)'
@@ -57,8 +65,8 @@ _TEXT_FIELDS = {
     'physical_address': 500,
 }
 _FORM_FIELDS = (
-    'facility_type', 'latitude', 'longitude', 'geonames_id', 'web_address', 'public_access',
-    *_TEXT_FIELDS,
+    'facility_type', 'latitude', 'longitude', 'geonames_id', 'geonames_scope', 'web_address',
+    'public_access', *_TEXT_FIELDS,
 )
 _COORDINATE_STEP = Decimal('0.000001')  # 6 decimals, about 11 cm
 _MAX_GEONAMES_ID = 2_147_483_647  # the Integer column's limit
@@ -72,6 +80,21 @@ def requires_location(resource_type):
 def geonames_uri(geonames_id):
     """The GeoNames URI for an id, or None."""
     return GEONAMES_URI.format(geonames_id) if geonames_id is not None else None
+
+
+def suggest_geonames_scope(feature_class, feature_code):
+    """
+    The geonames_scope a GeoNames place most likely has, from its feature
+    class and code, for the form to pre-fill; the user can change it.
+    None when the place is not clearly one of the three (a river, a mountain...).
+    """
+    if feature_code in _COMPLEX_FEATURE_CODES:
+        return 'complex'
+    if feature_class in _LOCALITY_FEATURE_CLASSES:
+        return 'locality'
+    if feature_class == 'S':  # spots and buildings: stadium, museum, hospital...
+        return 'facility'
+    return None
 
 
 def _clean(value):
@@ -107,6 +130,20 @@ def _geonames_id(value):
     if not value.isdigit() or not 0 < int(value) <= _MAX_GEONAMES_ID:
         raise ValueError('geonames_id must be a GeoNames id or a geonames.org link')
     return int(value)
+
+
+def _geonames_scope(value, geonames_id):
+    """Required with a geonames_id, refused without one."""
+    if geonames_id is None:
+        if value is not None:
+            raise ValueError('geonames_scope needs a geonames_id')
+        return None
+    if value is None:
+        raise ValueError('geonames_scope is required with a geonames_id (facility, complex or locality)')
+    value = value.lower()
+    if value not in GEONAMES_SCOPES:
+        raise ValueError('geonames_scope must be facility, complex or locality')
+    return value
 
 
 def _public_access(value):
@@ -160,6 +197,7 @@ def parse_location_values(raw):
         'latitude': latitude,
         'longitude': longitude,
         'geonames_id': _geonames_id(raw['geonames_id']),
+        'geonames_scope': _geonames_scope(raw['geonames_scope'], raw['geonames_id']),
         'web_address': _web_address(raw['web_address']),
         'public_access': _public_access(raw['public_access']),
     }
@@ -205,6 +243,7 @@ def location_to_dict(location):
         'physical_address': location.physical_address,
         'geonames_id': location.geonames_id,
         'geonames_uri': geonames_uri(location.geonames_id),
+        'geonames_scope': location.geonames_scope,
         'web_address': location.web_address,
         'public_access': location.public_access,
     }
@@ -234,5 +273,6 @@ def location_to_cordra(location):
             'pointLongitude': data['longitude'],
         }
     if data['geonames_id'] is not None:
-        block['geoNames'] = {'id': data['geonames_id'], 'uri': data['geonames_uri']}
+        block['geoNames'] = {'id': data['geonames_id'], 'uri': data['geonames_uri'],
+                             'scope': data['geonames_scope']}
     return block

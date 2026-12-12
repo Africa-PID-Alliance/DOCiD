@@ -1983,8 +1983,9 @@ def create_publication():
           fields: source_facility_type, latitude and longitude (WGS84 decimal
           degrees, given together), physical_address (one free-text line),
           geonames_id (a GeoNames id or geonames.org link, from
-          /api/v1/geonames/search), web_address (http/https), public_access
-          (true/false).
+          /api/v1/geonames/search), geonames_scope (facility, complex or
+          locality; required with geonames_id), web_address (http/https),
+          public_access (true/false).
           /version takes the same fields; on /update-publication a location
           block replaces the stored one and an all-blank block removes it.
     responses:

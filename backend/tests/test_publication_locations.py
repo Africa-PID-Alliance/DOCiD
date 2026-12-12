@@ -20,7 +20,7 @@ from app import db
 from app.models import (
     PublicationAuditTrail, PublicationLocation, Publications, ResourceTypes, UserAccount,
 )
-from app.utils.locations import FACILITY_TYPES, parse_location_values
+from app.utils.locations import FACILITY_TYPES, parse_location_values, suggest_geonames_scope
 
 PUBLISH = "/api/v1/publications/publish"
 GEONAMES_SEARCH = "/api/v1/geonames/search"
@@ -32,6 +32,7 @@ KENYA_CULTURAL_CENTRE = {
     "longitude": "36.8167",
     "physical_address": "Harry Thuku Road, Nairobi, Kenya",
     "geonames_id": "184745",
+    "geonames_scope": "locality",
     "web_address": "https://www.kenyaculturalcentre.go.ke/",
     "public_access": "true",
 }
@@ -98,8 +99,38 @@ def test_an_address_alone_or_a_point_alone_is_enough():
     "http://geonames.org/184745",
 ])
 def test_geonames_id_takes_the_number_or_a_geonames_link(raw):
-    values = parse_location_values({"facility_type": "museum", "physical_address": "Nairobi", "geonames_id": raw})
+    values = parse_location_values({"facility_type": "museum", "physical_address": "Nairobi", "geonames_id": raw,
+                                    "geonames_scope": "locality"})
     assert values["geonames_id"] == 184745
+
+
+def test_geonames_scope_is_stored_lower_case():
+    values = parse_location_values({**KENYA_CULTURAL_CENTRE, "geonames_scope": " Complex "})
+    assert values["geonames_scope"] == "complex"
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"geonames_scope": None}, "geonames_scope is required with a geonames_id"),
+    ({"geonames_scope": "building"}, "geonames_scope must be facility, complex or locality"),
+    ({"geonames_id": None}, "geonames_scope needs a geonames_id"),
+])
+def test_geonames_scope_goes_with_a_geonames_id(change, message):
+    with pytest.raises(ValueError, match=message):
+        parse_location_values({**KENYA_CULTURAL_CENTRE, **change})
+
+
+@pytest.mark.parametrize("feature_class, feature_code, scope", [
+    ("P", "PPLC", "locality"),   # Nairobi, a capital
+    ("A", "ADM1", "locality"),   # a county or state
+    ("S", "STDM", "facility"),   # a stadium
+    ("S", "MUS", "facility"),    # a museum
+    ("S", "UNIV", "complex"),    # a university campus
+    ("L", "PRK", "complex"),     # a park
+    ("H", "STM", None),          # a stream: not clearly any of the three
+    (None, None, None),
+])
+def test_the_suggested_scope_follows_the_geonames_feature(feature_class, feature_code, scope):
+    assert suggest_geonames_scope(feature_class, feature_code) == scope
 
 
 def test_coordinates_keep_six_decimals():
@@ -135,7 +166,7 @@ def test_invalid_locations_are_rejected(change, message):
 
 def test_a_geonames_place_alone_is_not_a_location():
     with pytest.raises(ValueError, match="give coordinates"):
-        parse_location_values({"facility_type": "museum", "geonames_id": "184745"})
+        parse_location_values({"facility_type": "museum", "geonames_id": "184745", "geonames_scope": "locality"})
 
 
 def test_facility_type_list_matches_what_the_api_accepts(client):
@@ -162,6 +193,7 @@ def test_publish_saves_a_physical_facilitys_location(client):
         "physical_address": "Harry Thuku Road, Nairobi, Kenya",
         "geonames_id": 184745,
         "geonames_uri": "https://sws.geonames.org/184745/",
+        "geonames_scope": "locality",
         "web_address": "https://www.kenyaculturalcentre.go.ke/",
         "public_access": True,
     }
@@ -323,7 +355,7 @@ def test_cordra_gets_the_location_only_when_there_is_one():
     located = update_object.call_args_list[0].args[1]["attributes"]["content"]["location"]
     assert located["geoLocationPoint"] == {"pointLatitude": -1.2833, "pointLongitude": 36.8167}
     assert located["geoLocationPlace"] == "Harry Thuku Road, Nairobi, Kenya"
-    assert located["geoNames"] == {"id": 184745, "uri": "https://sws.geonames.org/184745/"}
+    assert located["geoNames"] == {"id": 184745, "uri": "https://sws.geonames.org/184745/", "scope": "locality"}
     assert located["facilityType"] == "cultural_heritage_centre"
     assert "location" not in update_object.call_args_list[1].args[1]["attributes"]["content"]
 
@@ -332,7 +364,7 @@ def test_cordra_gets_the_location_only_when_there_is_one():
 
 NAIROBI = {
     "geonameId": 184745, "name": "Nairobi", "adminName1": "Nairobi County", "countryName": "Kenya",
-    "countryCode": "KE", "lat": "-1.28333", "lng": "36.81667", "fcode": "PPLC",
+    "countryCode": "KE", "lat": "-1.28333", "lng": "36.81667", "fcl": "P", "fcode": "PPLC",
     "fcodeName": "capital of a political entity",
 }
 
@@ -348,8 +380,9 @@ def test_geonames_search_returns_places_in_docid_names(client, monkeypatch):
     assert response.get_json()["results"] == [{
         "geonames_id": 184745, "uri": "https://sws.geonames.org/184745/", "name": "Nairobi",
         "admin_name": "Nairobi County", "country_name": "Kenya", "country_code": "KE",
-        "latitude": -1.28333, "longitude": 36.81667, "feature_code": "PPLC",
-        "feature_name": "capital of a political entity", "label": "Nairobi, Nairobi County, Kenya",
+        "latitude": -1.28333, "longitude": 36.81667, "feature_class": "P", "feature_code": "PPLC",
+        "feature_name": "capital of a political entity", "suggested_scope": "locality",
+        "label": "Nairobi, Nairobi County, Kenya",
     }]
     sent = responses.calls[0].request.params
     assert (sent["q"], sent["country"], sent["maxRows"], sent["username"]) == ("Nairobi", "KE", "20", "docid-test")

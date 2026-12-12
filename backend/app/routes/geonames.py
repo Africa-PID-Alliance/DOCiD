@@ -19,7 +19,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 
 from app import limiter
-from app.utils.locations import geonames_uri
+from app.utils.locations import geonames_uri, suggest_geonames_scope
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +60,10 @@ def _place(item):
         'country_code': item.get('countryCode') or None,
         'latitude': _float(item.get('lat')),
         'longitude': _float(item.get('lng')),
+        'feature_class': item.get('fcl') or None,
         'feature_code': item.get('fcode') or None,
         'feature_name': item.get('fcodeName') or None,
+        'suggested_scope': suggest_geonames_scope(item.get('fcl'), item.get('fcode')),
         'label': _label(item.get('name'), item.get('adminName1'), item.get('countryName')),
     }
 
@@ -95,7 +97,9 @@ def search_places():
       200:
         description: >
           {"results": [{geonames_id, uri, name, admin_name, country_name,
-          country_code, latitude, longitude, feature_code, feature_name, label}]}
+          country_code, latitude, longitude, feature_class, feature_code,
+          feature_name, suggested_scope, label}]}. suggested_scope (facility,
+          complex, locality or null) pre-fills location[geonames_scope].
       400:
         description: Missing or invalid query
       502:
