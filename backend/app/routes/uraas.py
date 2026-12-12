@@ -2,12 +2,13 @@
 
 GET /api/v1/publications/<id>/related-docids
 
-URAAS syncs every docid-demo record into its own database and, given a DOCiD
-publication id, returns related records as (DOCiD publication id, DOCiD)
-pairs. It only knows docid-demo's ids, so both DOCiDs are checked: if URAAS
-holds a different DOCiD for this id (another DOCiD instance, such as
-production), nothing is shown, and a related id is shown only when our
-record with that id carries the DOCiD URAAS gave.
+URAAS syncs every live DOCiD production record into its own database hourly
+and, given a DOCiD publication id, returns related records as (DOCiD
+publication id, DOCiD) pairs. It only knows production's ids, so both DOCiDs
+are checked: if URAAS holds a different DOCiD for this id (another DOCiD
+instance, such as docid-demo or a local copy), nothing is shown, and a
+related id is shown only when our record with that id carries the DOCiD
+URAAS gave.
 
 Each related record comes back with its resource type, its owner and the
 names of any creators it shares with the page's record.

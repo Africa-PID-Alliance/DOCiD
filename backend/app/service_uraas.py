@@ -1,7 +1,7 @@
 """Client for the URAAS partner API (UNILAG research aggregator).
 
 Only the related-papers lookup is used so far. URAAS keeps its own copy of
-every docid-demo record (synced hourly) and answers in DOCiD terms: each
+every live DOCiD production record (synced hourly) and answers in DOCiD terms: each
 related paper carries the DOCiD publication id and DOCiD handle it was
 ingested from. The API key stays on the server; browsers never see it.
 """
@@ -12,8 +12,9 @@ from flask import current_app
 
 logger = logging.getLogger(__name__)
 
-# (connect, read) seconds. The Hugging Face Space can be slow to wake up.
-REQUEST_TIMEOUT = (5, 20)
+# (connect, read) seconds. The Hugging Face Space sleeps when idle and takes
+# about 30 s to answer the first request after that, so allow 60 s to read.
+REQUEST_TIMEOUT = (5, 60)
 RELATED_LIMIT = 10
 
 
