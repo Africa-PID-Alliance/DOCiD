@@ -1927,6 +1927,7 @@ export default function EditDocidPage() {
           <ProjectForm
             formData={{ projects }}
             updateFormData={(next) => setProjects(next.projects || [])}
+            creators={creators}
           />
           <Box mt={2}>
             <Button variant="contained" startIcon={<SaveIcon />} onClick={() => saveStep('projects')} disabled={isSaving}>

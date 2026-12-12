@@ -419,6 +419,7 @@ const VersionDocIDInner = () => {
           <ProjectForm
             formData={formData.project}
             updateFormData={(data) => updateFormData('project', data)}
+            creators={formData.creators?.creators || []}
           />
         );
       default:
